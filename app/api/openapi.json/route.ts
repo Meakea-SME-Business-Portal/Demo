@@ -3,7 +3,11 @@ import { buildOpenApiSpec } from "@/lib/openapi";
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const origin = process.env.APP_BASE_URL?.trim() || url.origin;
+  const requestOrigin =
+    url.hostname === "localhost" || url.hostname === "127.0.0.1"
+      ? undefined
+      : url.origin;
+  const origin = process.env.APP_BASE_URL?.trim() || requestOrigin;
   const spec = buildOpenApiSpec(origin);
 
   return NextResponse.json(spec, {

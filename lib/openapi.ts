@@ -1,8 +1,21 @@
+const DEFAULT_APP_BASE_URL = "https://demo-indol-psi-21.vercel.app";
+
 export function buildOpenApiSpec(baseUrl?: string) {
-  const serverUrl = (baseUrl || process.env.APP_BASE_URL || "http://localhost:3100").replace(
-    /\/+$/,
-    "",
-  );
+  const vercelUrl =
+    process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim() ||
+    process.env.VERCEL_URL?.trim();
+  const vercelOrigin = vercelUrl
+    ? vercelUrl.startsWith("http")
+      ? vercelUrl
+      : `https://${vercelUrl}`
+    : undefined;
+
+  const serverUrl = (
+    baseUrl?.trim() ||
+    process.env.APP_BASE_URL?.trim() ||
+    vercelOrigin ||
+    DEFAULT_APP_BASE_URL
+  ).replace(/\/+$/, "");
 
   return {
     openapi: "3.0.3",

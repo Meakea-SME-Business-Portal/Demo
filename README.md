@@ -29,7 +29,7 @@ Seeded automatically into Supabase on first request once tables exist:
    npm run dev -- -p 3100
    ```
 
-Open http://localhost:3100.
+Open `https://demo-indol-psi-21.vercel.app` (hosted) or run locally on `http://localhost:3100`.
 
 ## Collaborating with MEAKEA
 
