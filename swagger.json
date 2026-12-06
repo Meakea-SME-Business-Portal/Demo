@@ -1,0 +1,76 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Management System Demo",
+    "version": "2.0.0",
+    "description": "Full-stack Next.js Multi-Tenant Operations & Client Workspace (ADMIN: telemetry & user governance; CLIENT: MEAKEA users managing their own Channels, Topics/Records, and Replies) integrated with Supabase & MEAKEA SSO/Gateway. Dynamic item/channel subroutes (/api/channels/{id}, /api/items/{id}, /api/items/{id}/replies) are forwarded via the Gateway /{appId}/** wildcard."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:3100",
+      "description": "Replace with your public HTTPS URL (or use GET /api/openapi.json over your tunnel URL)"
+    }
+  ],
+  "paths": {
+    "/api/health": {
+      "get": {
+        "summary": "Service health & Supabase readiness check",
+        "responses": {
+          "200": { "description": "Service is healthy" }
+        }
+      }
+    },
+    "/api/auth/me": {
+      "get": {
+        "summary": "Get current authenticated user and permissions",
+        "responses": {
+          "200": { "description": "Authenticated user and permissions" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Valid MEAKEA CLIENT user required" }
+        }
+      }
+    },
+    "/api/admin/telemetry": {
+      "get": {
+        "summary": "Admin telemetry KPIs, 7-month join velocity & user directory (ADMIN only)",
+        "responses": {
+          "200": { "description": "Privacy-safe tenant telemetry" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Forbidden for CLIENT role" }
+        }
+      }
+    },
+    "/api/channels": {
+      "get": {
+        "summary": "List workspace channels (CLIENT own channels, ADMIN all)",
+        "responses": {
+          "200": { "description": "List of channels" },
+          "401": { "description": "Authentication required" }
+        }
+      },
+      "post": {
+        "summary": "Create workspace channel",
+        "responses": {
+          "201": { "description": "Created channel" },
+          "401": { "description": "Authentication required" }
+        }
+      }
+    },
+    "/api/items": {
+      "get": {
+        "summary": "List topics/records (ADMIN sees all, CLIENT sees own workspace)",
+        "responses": {
+          "200": { "description": "List of topics/records" },
+          "401": { "description": "Authentication required" }
+        }
+      },
+      "post": {
+        "summary": "Create topic/record in caller's workspace (ADMIN & CLIENT)",
+        "responses": {
+          "201": { "description": "Created topic/record" },
+          "401": { "description": "Authentication required" }
+        }
+      }
+    }
+  }
+}
