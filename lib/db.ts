@@ -147,6 +147,16 @@ export class DatabaseConfigError extends Error {
   }
 }
 
+export class WorkspaceConstraintError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status = 409) {
+    super(message);
+    this.name = "WorkspaceConstraintError";
+    this.status = status;
+  }
+}
+
 type GlobalSupabaseState = typeof globalThis & {
   __msdSupabase?: SupabaseClient;
   __msdSupabaseUrl?: string;
@@ -445,35 +455,11 @@ async function seedInitialData(client: SupabaseClient): Promise<void> {
     const seedChannels = [
       {
         code: "CH-01",
-        name: "Geneva Atelier Ops",
-        description: "Private watchmaking fulfillment, provenance, and VIP allocation threads.",
+        name: "Private Client Channel",
+        description: "Dedicated isolated workspace channel for Seavlang Client — private and not shared.",
         status: "Open",
         owner_user_id: clientId,
-        member_count: 48,
-      },
-      {
-        code: "CH-02",
-        name: "APAC Treasury & FX",
-        description: "Cross-border settlement windows and liquidity reconciliation topics.",
-        status: "Open",
-        owner_user_id: clientId,
-        member_count: 31,
-      },
-      {
-        code: "CH-03",
-        name: "Client Concierge Lounge",
-        description: "Bespoke viewing appointments and private salon logistics.",
-        status: "Open",
-        owner_user_id: clientId,
-        member_count: 63,
-      },
-      {
-        code: "CH-04",
-        name: "MEAKEA Gateway Spec",
-        description: "SSO callback contracts, tenant keys, and OpenAPI schema reviews.",
-        status: "Open",
-        owner_user_id: clientId,
-        member_count: 19,
+        member_count: 1,
       },
     ];
 
@@ -514,9 +500,6 @@ async function seedInitialData(client: SupabaseClient): Promise<void> {
 
   if (!existingItems || existingItems.length === 0) {
     const ch1 = channelIdsByCode["CH-01"] ?? null;
-    const ch2 = channelIdsByCode["CH-02"] ?? null;
-    const ch3 = channelIdsByCode["CH-03"] ?? null;
-    const ch4 = channelIdsByCode["CH-04"] ?? null;
 
     const seedItems = [
       {
@@ -529,89 +512,9 @@ async function seedInitialData(client: SupabaseClient): Promise<void> {
         owner_user_id: clientId,
         owner: "seavlang.client",
         description:
-          "Prioritizing flagship salon allocations for Zurich, Tokyo, and Singapore private clients.",
+          "Private client allocation tracking and fulfillment notes visible only to this client.",
         budget_usd: 118500,
-        reply_count: 2,
-        created_by: "seavlang.client",
-        updated_by: "seavlang.client",
-      },
-      {
-        code: "TOP-102",
-        title: "Vault Provenance NFC Tags",
-        category: "Infrastructure",
-        status: "IN_REVIEW",
-        priority: "MEDIUM",
-        channel_id: ch1,
-        owner_user_id: clientId,
-        owner: "seavlang.client",
-        description:
-          "Rolling out encrypted NFC provenance certificates inside every presentation box.",
-        budget_usd: 46200,
         reply_count: 1,
-        created_by: "seavlang.client",
-        updated_by: "seavlang.client",
-      },
-      {
-        code: "TOP-103",
-        title: "Geneva Salon Private Preview",
-        category: "Customer",
-        status: "ACTIVE",
-        priority: "HIGH",
-        channel_id: ch1,
-        owner_user_id: clientId,
-        owner: "seavlang.client",
-        description:
-          "Guest list curation and armored courier scheduling for the spring collection.",
-        budget_usd: 94000,
-        reply_count: 1,
-        created_by: "seavlang.client",
-        updated_by: "seavlang.client",
-      },
-      {
-        code: "TOP-104",
-        title: "APAC Settlement Batch Reconciliation",
-        category: "Finance",
-        status: "ACTIVE",
-        priority: "HIGH",
-        channel_id: ch2,
-        owner_user_id: clientId,
-        owner: "seavlang.client",
-        description:
-          "Daily FX settlement hedging and treasury payout audit across regional boutiques.",
-        budget_usd: 64000,
-        reply_count: 0,
-        created_by: "seavlang.client",
-        updated_by: "seavlang.client",
-      },
-      {
-        code: "TOP-105",
-        title: "Flagship Client Concierge Portal",
-        category: "Customer",
-        status: "ACTIVE",
-        priority: "HIGH",
-        channel_id: ch3,
-        owner_user_id: clientId,
-        owner: "seavlang.client",
-        description:
-          "Dedicated private-client allocation tracking and bespoke fulfillment SLA telemetry.",
-        budget_usd: 118500,
-        reply_count: 0,
-        created_by: "seavlang.client",
-        updated_by: "seavlang.client",
-      },
-      {
-        code: "TOP-106",
-        title: "MEAKEA OpenAPI & SSO Rotation",
-        category: "Compliance",
-        status: "COMPLETED",
-        priority: "CRITICAL",
-        channel_id: ch4,
-        owner_user_id: clientId,
-        owner: "seavlang.client",
-        description:
-          "Quarterly X-Tenant-App-Key audit and JWKS RS256 signature validation checklist.",
-        budget_usd: 12400,
-        reply_count: 0,
         created_by: "seavlang.client",
         updated_by: "seavlang.client",
       },
@@ -657,32 +560,8 @@ async function seedInitialData(client: SupabaseClient): Promise<void> {
         item_id: insertedItemIds["TOP-101"],
         author_user_id: clientId,
         author_name: "Seavlang Client",
-        body: "Zurich salon confirmed 4 reserve slots for Q1; awaiting Tokyo courier slot.",
-        created_at: new Date(Date.now() - 7_200_000).toISOString(),
-      },
-      {
-        id: randomUUID(),
-        item_id: insertedItemIds["TOP-101"],
-        author_user_id: clientId,
-        author_name: "Seavlang Client",
-        body: "Singapore allocation signed off and insured under policy #CH-884.",
+        body: "Private channel initialized for Seavlang Client.",
         created_at: new Date(Date.now() - 3_600_000).toISOString(),
-      },
-      {
-        id: randomUUID(),
-        item_id: insertedItemIds["TOP-102"],
-        author_user_id: clientId,
-        author_name: "Seavlang Client",
-        body: "Hardware batch 02 passed cryptographic verification in test bench.",
-        created_at: new Date(Date.now() - 5_400_000).toISOString(),
-      },
-      {
-        id: randomUUID(),
-        item_id: insertedItemIds["TOP-103"],
-        author_user_id: clientId,
-        author_name: "Seavlang Client",
-        body: "VIP invitation deck finalized for 18 private collectors.",
-        created_at: new Date(Date.now() - 1_800_000).toISOString(),
       },
     ];
 
@@ -792,17 +671,22 @@ export async function upsertMeakeaClientUser(
   }
 
   if (normalizedEmail) {
-    const { data: existingByEmail, error: emailErr } = await client
+    const { data: emailMatches, error: emailErr } = await client
       .from("users")
       .select("*")
       .ilike("email", normalizedEmail)
-      .maybeSingle();
+      .limit(1);
 
     if (emailErr) {
       throw wrapSupabaseError(emailErr, "lookup user by email");
     }
 
-    if (existingByEmail && existingByEmail.role === "CLIENT") {
+    const existingByEmail = Array.isArray(emailMatches) ? emailMatches[0] : null;
+    if (
+      existingByEmail &&
+      existingByEmail.role === "CLIENT" &&
+      !existingByEmail.meakea_user_id
+    ) {
       const { data: updated, error: updateErr } = await client
         .from("users")
         .update({
@@ -947,9 +831,20 @@ export async function getChannelById(id: string): Promise<ChannelRecord | null> 
 
 export async function createChannel(
   input: CreateChannelInput,
-  actor: { id: string },
+  actor: { id: string; role?: AppRole },
 ): Promise<ChannelRecord> {
   const client = await ensureDbReady();
+
+  if (actor.role !== "ADMIN") {
+    const existingOwn = await listChannels({ ownerUserId: actor.id });
+    if (existingOwn.length >= 1) {
+      throw new WorkspaceConstraintError(
+        "Each client can only have one private channel. Edit or delete your existing channel first.",
+        409,
+      );
+    }
+  }
+
   const id = randomUUID();
   const code = await generateNextCode(client, "channels", "CH-");
   const now = new Date().toISOString();
@@ -963,10 +858,7 @@ export async function createChannel(
       description: input.description.trim(),
       status: input.status,
       owner_user_id: actor.id,
-      member_count:
-        input.memberCount !== undefined && Number.isFinite(input.memberCount)
-          ? Math.max(1, Math.round(input.memberCount))
-          : 1,
+      member_count: 1,
       created_at: now,
       updated_at: now,
     })
@@ -998,10 +890,7 @@ export async function updateChannel(
       description:
         input.description !== undefined ? input.description.trim() : existing.description,
       status: input.status ?? existing.status,
-      member_count:
-        input.memberCount !== undefined && Number.isFinite(input.memberCount)
-          ? Math.max(1, Math.round(input.memberCount))
-          : existing.memberCount,
+      member_count: 1,
       updated_at: now,
     })
     .eq("id", id)
@@ -1099,8 +988,16 @@ export async function createItem(
   let resolvedChannelId: string | null = input.channelId?.trim() || null;
   if (resolvedChannelId) {
     const channel = await getChannelById(resolvedChannelId);
-    if (!channel || (actor.role !== "ADMIN" && channel.ownerUserId !== actor.id)) {
-      resolvedChannelId = null;
+    if (!channel || channel.ownerUserId !== actor.id) {
+      throw new WorkspaceConstraintError(
+        "Forbidden: You can only publish topics inside your own private channel.",
+        403,
+      );
+    }
+  } else if (actor.role === "CLIENT") {
+    const ownChannels = await listChannels({ ownerUserId: actor.id });
+    if (ownChannels.length > 0) {
+      resolvedChannelId = ownChannels[0].id;
     }
   }
 
@@ -1136,11 +1033,28 @@ export async function createItem(
 export async function updateItem(
   id: string,
   input: UpdateItemInput,
-  actor: { username: string; role: AppRole },
+  actor: { id: string; username: string; role: AppRole },
 ): Promise<ManagementItem | null> {
   const existing = await getItemById(id);
   if (!existing) {
     return null;
+  }
+
+  let nextChannelId = existing.channelId;
+  if (input.channelId !== undefined) {
+    const requestedChannelId = input.channelId?.trim() || null;
+    if (requestedChannelId) {
+      const channel = await getChannelById(requestedChannelId);
+      if (!channel || channel.ownerUserId !== actor.id) {
+        throw new WorkspaceConstraintError(
+          "Forbidden: You can only assign topics to your own private channel.",
+          403,
+        );
+      }
+      nextChannelId = channel.id;
+    } else {
+      nextChannelId = null;
+    }
   }
 
   const client = await ensureDbReady();
@@ -1157,7 +1071,7 @@ export async function updateItem(
       category: input.category ?? existing.category,
       status: input.status ?? existing.status,
       priority: input.priority ?? existing.priority,
-      channel_id: input.channelId !== undefined ? input.channelId : existing.channelId,
+      channel_id: nextChannelId,
       owner: nextOwner,
       description: input.description !== undefined ? input.description.trim() : existing.description,
       budget_usd:

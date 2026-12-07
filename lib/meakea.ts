@@ -50,16 +50,18 @@ interface SsoExchangePayload {
   userId?: string;
   email?: string;
   username?: string;
+  userType?: string;
   clientRole?: string;
   roles?: string[];
   message?: string;
   error?: string;
+  data?: SsoExchangePayload;
 }
 
 /**
  * MEAKEA Collaboration Steps 2 & 3:
  * Exchanges single-use ?code=...&appId=... via MEAKEA Gateway /api/v1/auth/sso/exchange
- * and maps a verified CLIENT user into the local SQLite database.
+ * and maps a verified CLIENT user into the local Supabase database.
  */
 export async function exchangeMeakeaSsoCode(
   code: string,
@@ -72,24 +74,27 @@ export async function exchangeMeakeaSsoCode(
 
   const config = getMeakeaConfig();
   const tenantAppKey = process.env.MEAKEA_TENANT_APP_KEY?.trim();
-  if (!tenantAppKey) {
-    throw new MeakeaAuthError(
-      "MEAKEA_TENANT_APP_KEY is not configured on this server. Set it in .env after registering your app on MEAKEA.",
-      503,
-    );
+  const explicitAppId = appId?.trim() || process.env.MEAKEA_APP_ID?.trim() || "";
+  const targetAppId = explicitAppId || config.appId;
+
+  const requestHeaders: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  if (tenantAppKey) {
+    requestHeaders["X-Tenant-App-Key"] = tenantAppKey;
   }
 
-  const targetAppId = appId?.trim() || config.appId;
+  const requestBody: { code: string; appId?: string } = { code: trimmedCode };
+  if (appId?.trim()) {
+    requestBody.appId = appId.trim();
+  }
 
   let response: Response;
   try {
     response = await fetch(config.ssoExchangeUrl, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Tenant-App-Key": tenantAppKey,
-      },
-      body: JSON.stringify({ code: trimmedCode, appId: targetAppId }),
+      headers: requestHeaders,
+      body: JSON.stringify(requestBody),
       cache: "no-store",
     });
   } catch (error) {
@@ -97,12 +102,16 @@ export async function exchangeMeakeaSsoCode(
     throw new MeakeaAuthError(`Failed to reach MEAKEA SSO exchange endpoint: ${detail}`, 502);
   }
 
-  let data: SsoExchangePayload = {};
+  let rawData: SsoExchangePayload = {};
   try {
-    data = (await response.json()) as SsoExchangePayload;
+    rawData = (await response.json()) as SsoExchangePayload;
   } catch {
-    data = {};
+    rawData = {};
   }
+  const data: SsoExchangePayload =
+    rawData && typeof rawData.data === "object" && rawData.data !== null
+      ? { ...rawData, ...rawData.data }
+      : rawData;
 
   if (!response.ok) {
     const reason = data.message || data.error || `MEAKEA returned HTTP ${response.status}`;
@@ -112,9 +121,13 @@ export async function exchangeMeakeaSsoCode(
     );
   }
 
+  const normalizedRoles = Array.isArray(data.roles)
+    ? data.roles.map((r) => String(r).trim().toUpperCase())
+    : [];
   const isClient =
-    data.clientRole === "CLIENT" ||
-    (Array.isArray(data.roles) && data.roles.includes("CLIENT"));
+    data.clientRole?.trim().toUpperCase() === "CLIENT" ||
+    data.userType?.trim().toUpperCase() === "CLIENT" ||
+    normalizedRoles.includes("CLIENT");
 
   if (!data.valid || !data.userId || !isClient) {
     throw new MeakeaAuthError(
@@ -156,13 +169,18 @@ export async function resolveMeakeaRequestIdentity(
       );
     }
 
-    const verified = headers.get("x-meakea-verified") === "true";
+    const verified = headers.get("x-meakea-verified")?.trim().toLowerCase() === "true";
     const userId = headers.get("x-meakea-user-id")?.trim() || "";
     const email = headers.get("x-meakea-email")?.trim() || undefined;
     const username = headers.get("x-meakea-username")?.trim() || undefined;
-    const clientRole = headers.get("x-meakea-client-role")?.trim() || "";
+    const rawClientRole = headers.get("x-meakea-client-role")?.trim().toUpperCase() || "";
+    const rawRoles = (headers.get("x-meakea-roles") || "")
+      .split(",")
+      .map((r) => r.trim().toUpperCase())
+      .filter(Boolean);
+    const isClient = rawClientRole === "CLIENT" || (!rawClientRole && rawRoles.includes("CLIENT"));
 
-    if (!verified || !userId || clientRole !== "CLIENT") {
+    if (!verified || !userId || !isClient) {
       throw new MeakeaAuthError(
         "Blocked: Valid verified MEAKEA CLIENT gateway headers required",
         403,
@@ -174,7 +192,7 @@ export async function resolveMeakeaRequestIdentity(
       userId,
       email,
       username,
-      clientRole,
+      clientRole: "CLIENT",
       authProvider: "MEAKEA_GATEWAY",
     });
     return toPublicUser(user);

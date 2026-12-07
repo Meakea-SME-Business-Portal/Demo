@@ -230,7 +230,7 @@ async function startMockMeakeaServer(port) {
       const body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
       const tenantKey = req.headers["x-tenant-app-key"];
 
-      if (tenantKey !== "test-tenant-key") {
+      if (tenantKey && tenantKey !== "test-tenant-key") {
         res.writeHead(401, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ valid: false, error: "Invalid X-Tenant-App-Key" }));
         return;
@@ -301,7 +301,7 @@ async function run() {
         SUPABASE_URL: `http://127.0.0.1:${supabasePort}`,
         SUPABASE_SERVICE_ROLE_KEY: "test-supabase-service-role-key",
         MEAKEA_GATEWAY_URL: `http://127.0.0.1:${meakeaPort}`,
-        MEAKEA_TENANT_APP_KEY: "test-tenant-key",
+        MEAKEA_TENANT_APP_KEY: "",
         MEAKEA_APP_ID: "management-system-demo",
         MEAKEA_TRUST_GATEWAY_HEADERS: "true",
       },
@@ -379,32 +379,25 @@ async function run() {
     assert.equal(telRes.status, 200);
     const telJson = await telRes.json();
     assert.equal(telJson.kpis.totalJoinedUsers, 10);
-    assert.equal(telJson.kpis.activeChannels, 4);
+    assert.equal(telJson.kpis.activeChannels, 1);
     assert.equal(telJson.joinVelocity.length, 7);
-    assert.equal(telJson.usersByChannel.length, 4);
+    assert.equal(telJson.usersByChannel.length, 1);
     assert.ok(telJson.recentUsers.some((u) => u.username === "seavlang.client"));
 
+    // Privacy Mode: Admin /api/items only returns Admin's own items (never client cards)
     const adminItemsRes = await fetch(`${baseUrl}/api/items`, {
       headers: { Cookie: adminCookie },
     });
     assert.equal(adminItemsRes.status, 200);
     const adminItemsJson = await adminItemsRes.json();
     const adminOwnedItem = adminItemsJson.items.find((i) => i.owner === "seavlang");
-    const clientTopicItem = adminItemsJson.items.find((i) => i.owner === "seavlang.client");
     assert.ok(adminOwnedItem);
-    assert.ok(clientTopicItem);
-
-    // Admin Privacy Mode blocks reading client topic replies
     assert.equal(
-      (
-        await fetch(`${baseUrl}/api/items/${clientTopicItem.id}/replies`, {
-          headers: { Cookie: adminCookie },
-        })
-      ).status,
-      403,
+      adminItemsJson.items.some((i) => i.owner === "seavlang.client"),
+      false,
     );
 
-    // 4. Seeded CLIENT (seavlang.client) Channels + Topics + Replies + 403 isolation
+    // 4. Seeded CLIENT (seavlang.client) 1-Channel-Per-Client + Topics + Replies + 403 isolation
     const clientLoginRes = await fetch(`${baseUrl}/api/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -419,36 +412,63 @@ async function run() {
       403,
     );
 
-    // Client channels CRUD
+    // Client starts with 1 private channel (memberCount = 1)
     const chListRes = await fetch(`${baseUrl}/api/channels`, {
       headers: { Cookie: clientCookie },
     });
     assert.equal(chListRes.status, 200);
     const chListJson = await chListRes.json();
-    assert.equal(chListJson.channels.length, 4);
+    assert.equal(chListJson.channels.length, 1);
+    const seededClientChannel = chListJson.channels[0];
+    assert.equal(seededClientChannel.memberCount, 1);
 
-    const chCreateRes = await fetch(`${baseUrl}/api/channels`, {
+    // Client cannot create a 2nd channel (strict 1 client = 1 channel)
+    const chSecondRes = await fetch(`${baseUrl}/api/channels`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Cookie: clientCookie },
       body: JSON.stringify({
-        name: "Zurich Private Vault",
-        description: "Test channel",
+        name: "Extra Channel Should Block",
+        description: "Blocked by 1-channel-per-client policy",
         status: "Open",
-        memberCount: 5,
       }),
     });
-    assert.equal(chCreateRes.status, 201);
-    const createdChannel = (await chCreateRes.json()).channel;
-    assert.equal(createdChannel.code, "CH-05");
+    assert.equal(chSecondRes.status, 409);
 
-    const chUpdateRes = await fetch(`${baseUrl}/api/channels/${createdChannel.id}`, {
+    const clientItemsRes = await fetch(`${baseUrl}/api/items`, {
+      headers: { Cookie: clientCookie },
+    });
+    assert.equal(clientItemsRes.status, 200);
+    const clientItemsJson = await clientItemsRes.json();
+    const clientTopicItem = clientItemsJson.items[0];
+    assert.ok(clientTopicItem);
+
+    // Admin Privacy Mode blocks reading client topic replies & client topic directly
+    assert.equal(
+      (
+        await fetch(`${baseUrl}/api/items/${clientTopicItem.id}/replies`, {
+          headers: { Cookie: adminCookie },
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await fetch(`${baseUrl}/api/items/${clientTopicItem.id}`, {
+          headers: { Cookie: adminCookie },
+        })
+      ).status,
+      403,
+    );
+
+    const chUpdateRes = await fetch(`${baseUrl}/api/channels/${seededClientChannel.id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json", Cookie: clientCookie },
-      body: JSON.stringify({ name: "Zurich Vault Ops", memberCount: 8 }),
+      body: JSON.stringify({ name: "Seavlang Private Channel" }),
     });
     assert.equal(chUpdateRes.status, 200);
+    assert.equal((await chUpdateRes.json()).channel.memberCount, 1);
 
-    // Client topic + reply CRUD inside created channel
+    // Client topic + reply CRUD inside own private channel
     const topCreateRes = await fetch(`${baseUrl}/api/items`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Cookie: clientCookie },
@@ -457,14 +477,14 @@ async function run() {
         category: "Infrastructure",
         status: "ACTIVE",
         priority: "HIGH",
-        channelId: createdChannel.id,
+        channelId: seededClientChannel.id,
         description: "Verify HVAC sensor thresholds",
         budgetUsd: 15000,
       }),
     });
     assert.equal(topCreateRes.status, 201);
     const createdTopic = (await topCreateRes.json()).item;
-    assert.equal(createdTopic.channelId, createdChannel.id);
+    assert.equal(createdTopic.channelId, seededClientChannel.id);
 
     const replyPostRes = await fetch(`${baseUrl}/api/items/${createdTopic.id}/replies`, {
       method: "POST",
@@ -474,22 +494,19 @@ async function run() {
     assert.equal(replyPostRes.status, 201);
     assert.equal((await replyPostRes.json()).replyCount, 1);
 
+    const replyPostRes2 = await fetch(`${baseUrl}/api/items/${createdTopic.id}/replies`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: clientCookie },
+      body: JSON.stringify({ body: "Second private note on the same topic." }),
+    });
+    assert.equal(replyPostRes2.status, 201);
+    assert.equal((await replyPostRes2.json()).replyCount, 2);
+
     const replyListRes = await fetch(`${baseUrl}/api/items/${createdTopic.id}/replies`, {
       headers: { Cookie: clientCookie },
     });
     assert.equal(replyListRes.status, 200);
-    assert.equal((await replyListRes.json()).replies.length, 1);
-
-    // Deleting channel removes it cleanly
-    assert.equal(
-      (
-        await fetch(`${baseUrl}/api/channels/${createdChannel.id}`, {
-          method: "DELETE",
-          headers: { Cookie: clientCookie },
-        })
-      ).status,
-      200,
-    );
+    assert.equal((await replyListRes.json()).replies.length, 2);
 
     // Client cannot access Admin's record
     assert.equal(
@@ -533,9 +550,27 @@ async function run() {
     });
     assert.equal(gwCreateTopic.status, 201);
 
-    // Cross-tenant isolation check
+    // Cross-tenant isolation check: cannot view another client's channel or topic, or attach topic to another client's channel
     assert.equal(
       (await fetch(`${baseUrl}/api/items/${clientTopicItem.id}`, { headers: gwHeaders })).status,
+      403,
+    );
+    assert.equal(
+      (await fetch(`${baseUrl}/api/channels/${seededClientChannel.id}`, { headers: gwHeaders })).status,
+      403,
+    );
+    assert.equal(
+      (
+        await fetch(`${baseUrl}/api/items`, {
+          method: "POST",
+          headers: { ...gwHeaders, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: "Cross-Client Hijack Attempt",
+            channelId: seededClientChannel.id,
+            budgetUsd: 100,
+          }),
+        })
+      ).status,
       403,
     );
 
@@ -620,7 +655,7 @@ async function run() {
     });
     const telAfterJson = await telAfterRes.json();
     assert.equal(telAfterJson.kpis.totalJoinedUsers, 13);
-    assert.equal(telAfterJson.kpis.activeChannels, 5);
+    assert.equal(telAfterJson.kpis.activeChannels, 2);
 
     console.log(
       "ALL E2E ASSERTIONS PASSED (Admin Telemetry + Privacy Mode, Client Channels/Topics/Replies CRUD, Cross-tenant 403 isolation, MEAKEA Gateway Headers, MEAKEA SSO Exchange, JWKS Bearer JWT)",

@@ -49,9 +49,6 @@ export function canAccessItem(
   user: { id: string; role: AppRole },
   item: { ownerUserId: string },
 ): boolean {
-  if (user.role === "ADMIN") {
-    return true;
-  }
   return item.ownerUserId === user.id;
 }
 

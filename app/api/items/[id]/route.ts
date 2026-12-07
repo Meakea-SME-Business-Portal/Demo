@@ -5,6 +5,7 @@ import {
   deleteItem,
   getItemById,
   updateItem,
+  WorkspaceConstraintError,
   type ManagementItem,
 } from "@/lib/db";
 import { canAccessItem, type PermissionAction } from "@/lib/rbac";
@@ -91,6 +92,9 @@ async function handleUpdate(request: Request, context: RouteContext) {
     const updated = await updateItem(result.item.id, validation.data, result.user);
     return NextResponse.json({ item: updated });
   } catch (error) {
+    if (error instanceof WorkspaceConstraintError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     const status = error instanceof DatabaseConfigError ? 503 : 500;
     const detail = error instanceof Error ? error.message : "Database error";
     return NextResponse.json({ error: detail }, { status });

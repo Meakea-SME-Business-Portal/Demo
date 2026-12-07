@@ -59,7 +59,6 @@ interface ChannelFormState {
   name: string;
   description: string;
   status: ChannelStatus;
-  memberCount: string;
 }
 
 function formatStatusLabel(status: ItemStatus): string {
@@ -144,7 +143,6 @@ export default function ClientWorkspaceView({
     name: "",
     description: "",
     status: "Open",
-    memberCount: "12",
   });
 
   const [topicModalMode, setTopicModalMode] = useState<"create" | "edit" | null>(null);
@@ -281,7 +279,7 @@ export default function ClientWorkspaceView({
         error?: string;
       };
       if (!res.ok) {
-        setBannerError(data.error || "Failed to post reply.");
+        setBannerError(data.error || "Failed to save note.");
         return;
       }
       if (data.reply) {
@@ -295,9 +293,13 @@ export default function ClientWorkspaceView({
   };
 
   const openCreateChannel = () => {
+    if (channels.length >= 1) {
+      setBannerError("Each client can only have one private channel. Edit or delete your existing channel first.");
+      return;
+    }
     setChannelModalMode("create");
     setEditingChannel(null);
-    setChannelForm({ name: "", description: "", status: "Open", memberCount: "12" });
+    setChannelForm({ name: "", description: "", status: "Open" });
     setModalError(null);
   };
 
@@ -308,7 +310,6 @@ export default function ClientWorkspaceView({
       name: channel.name,
       description: channel.description,
       status: channel.status,
-      memberCount: String(channel.memberCount),
     });
     setModalError(null);
   };
@@ -330,7 +331,7 @@ export default function ClientWorkspaceView({
           name: channelForm.name,
           description: channelForm.description,
           status: channelForm.status,
-          memberCount: Number(channelForm.memberCount || 1),
+          memberCount: 1,
         }),
       });
       const data = (await res.json()) as { channel?: ChannelRecord; error?: string };
@@ -467,14 +468,16 @@ export default function ClientWorkspaceView({
             </div>
 
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={openCreateChannel}
-                className="silver-cta inline-flex h-9 items-center gap-1 rounded-lg px-4 text-[13px] font-semibold tracking-[0.25px]"
-              >
-                <Plus className="h-[18px] w-[18px]" />
-                Create Channel
-              </button>
+              {channels.length === 0 && (
+                <button
+                  type="button"
+                  onClick={openCreateChannel}
+                  className="silver-cta inline-flex h-9 items-center gap-1 rounded-lg px-4 text-[13px] font-semibold tracking-[0.25px]"
+                >
+                  <Plus className="h-[18px] w-[18px]" />
+                  Create Channel
+                </button>
+              )}
 
               <button
                 type="button"
@@ -506,10 +509,10 @@ export default function ClientWorkspaceView({
             <div className="flex items-center justify-between gap-4">
               <div>
                 <h2 className="font-serif-display text-[24px] font-semibold leading-[32px] tracking-[-0.2px] text-[#f8fafc]">
-                  Your Channels
+                  Your Private Channel
                 </h2>
                 <p className="text-[14px] leading-[22px] tracking-[0.1px] text-[#a1a1aa]">
-                  Select a channel to browse or publish topics inside it.
+                  Private to @{user.username} — other clients cannot view your channel or topic cards.
                 </p>
               </div>
 
@@ -593,7 +596,7 @@ export default function ClientWorkspaceView({
 
                       <div className="flex items-center justify-between border-t border-[#27272a] pt-2.5">
                         <span className="font-mono-code text-[11px] font-medium tracking-[0.2px] text-[#a1a1aa]">
-                          {channel.topicCount} Topics · {channel.memberCount} Joined
+                          {channel.topicCount} Topics · Private (Only You)
                         </span>
                         <ArrowRight className="h-[18px] w-[18px] text-[#cbd5e1]" />
                       </div>
@@ -613,8 +616,8 @@ export default function ClientWorkspaceView({
                 </h2>
                 <p className="font-mono-code text-[11px] font-medium leading-[16px] tracking-[0.2px] text-[#a1a1aa]">
                   {selectedChannel
-                    ? `${channelTopics.length} Topics · ${selectedChannel.memberCount} Joined`
-                    : `${channelTopics.length} Total Topics`}
+                    ? `${channelTopics.length} Topics · Private to @${user.username}`
+                    : `${channelTopics.length} Private Topics`}
                 </p>
               </div>
 
@@ -656,7 +659,7 @@ export default function ClientWorkspaceView({
             {channelTopics.length === 0 ? (
               <div className="glass-surface rounded-xl border border-[rgba(148,163,184,0.25)] p-8 text-center">
                 <p className="text-sm text-[#a1a1aa]">
-                  No topics published in this channel yet. Click{" "}
+                  No private records in this channel yet. Click{" "}
                   <strong className="text-white">New Topic</strong> to create one.
                 </p>
               </div>
@@ -692,14 +695,14 @@ export default function ClientWorkspaceView({
 
                     <div className="flex items-center justify-between border-t border-[#27272a] pt-2.5">
                       <span className="font-mono-code text-[11px] font-medium tracking-[0.2px] text-[#a1a1aa]">
-                        {topic.replyCount} {topic.replyCount === 1 ? "reply" : "replies"}
+                        {topic.replyCount} {topic.replyCount === 1 ? "note" : "notes"} · {formatUsd(topic.budgetUsd)}
                       </span>
                       <button
                         type="button"
                         onClick={() => openTopicDrawer(topic)}
                         className="inline-flex items-center gap-1 text-[11px] font-semibold tracking-[0.5px] text-[#cbd5e1] transition hover:text-white"
                       >
-                        Open Drawer
+                        View Details
                         <ArrowRight className="h-4 w-4" />
                       </button>
                     </div>
@@ -939,17 +942,17 @@ export default function ClientWorkspaceView({
                 </button>
               </div>
 
-              {/* Replies Thread */}
+              {/* Private Notes Log */}
               <div className="space-y-3 border-t border-[#27272a] pt-5">
                 <h3 className="font-mono-code text-xs font-semibold uppercase tracking-[0.5px] text-[#a1a1aa]">
-                  Topic Replies ({replies.length})
+                  Private Notes ({replies.length})
                 </h3>
 
                 {repliesLoading ? (
-                  <p className="text-xs text-[#a1a1aa]">Loading thread...</p>
+                  <p className="text-xs text-[#a1a1aa]">Loading notes...</p>
                 ) : replies.length === 0 ? (
                   <p className="text-xs text-[#a1a1aa]">
-                    No replies yet. Add an execution update below.
+                    No private notes yet. Log a personal update or checklist item below.
                   </p>
                 ) : (
                   <div className="space-y-2.5">
@@ -975,7 +978,7 @@ export default function ClientWorkspaceView({
                     type="text"
                     value={replyText}
                     onChange={(e) => setReplyText(e.target.value)}
-                    placeholder="Write a reply or update..."
+                    placeholder="Add a private note or update..."
                     className="flex-1 rounded-lg border border-[#3f3f46] bg-[#070709]/80 px-3 py-2 text-xs text-white placeholder:text-[#a1a1aa]/60 focus:border-[#cbd5e1] focus:outline-none"
                   />
                   <button
@@ -984,7 +987,7 @@ export default function ClientWorkspaceView({
                     className="silver-cta inline-flex items-center gap-1 rounded-lg px-3.5 py-2 text-xs font-semibold disabled:opacity-50"
                   >
                     <Send className="h-3.5 w-3.5" />
-                    Send
+                    Add Note
                   </button>
                 </form>
               </div>
@@ -1016,31 +1019,21 @@ export default function ClientWorkspaceView({
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-[#f8fafc]">Status</label>
-                <select
-                  value={channelForm.status}
-                  onChange={(e) =>
-                    setChannelForm((p) => ({ ...p, status: e.target.value as ChannelStatus }))
-                  }
-                  className="mt-1 w-full rounded-lg border border-[#3f3f46] bg-[#0f1014] px-3 py-2 text-sm text-white focus:border-[#cbd5e1] focus:outline-none"
-                >
-                  <option value="Open">Open</option>
-                  <option value="Archived">Archived</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#f8fafc]">Members</label>
-                <input
-                  type="number"
-                  min={1}
-                  value={channelForm.memberCount}
-                  onChange={(e) => setChannelForm((p) => ({ ...p, memberCount: e.target.value }))}
-                  className="font-mono-code mt-1 w-full rounded-lg border border-[#3f3f46] bg-[#070709]/80 px-3 py-2 text-sm text-white focus:border-[#cbd5e1] focus:outline-none"
-                />
-              </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#f8fafc]">Status</label>
+              <select
+                value={channelForm.status}
+                onChange={(e) =>
+                  setChannelForm((p) => ({ ...p, status: e.target.value as ChannelStatus }))
+                }
+                className="mt-1 w-full rounded-lg border border-[#3f3f46] bg-[#0f1014] px-3 py-2 text-sm text-white focus:border-[#cbd5e1] focus:outline-none"
+              >
+                <option value="Open">Open</option>
+                <option value="Archived">Archived</option>
+              </select>
+              <p className="mt-1 text-[11px] text-[#a1a1aa]">
+                Private channel — visible only to your account (not shared with other clients).
+              </p>
             </div>
 
             <div>
@@ -1201,7 +1194,7 @@ export default function ClientWorkspaceView({
                 disabled={saving}
                 className="silver-cta rounded-lg px-4 py-2 text-xs font-semibold disabled:opacity-60"
               >
-                {saving ? "Saving..." : topicModalMode === "edit" ? "Save Changes" : "Publish Topic"}
+                {saving ? "Saving..." : topicModalMode === "edit" ? "Save Changes" : "Create Record"}
               </button>
             </div>
           </form>

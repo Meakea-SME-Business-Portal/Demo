@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { authorizeRequest } from "@/lib/auth";
-import { createItem, DatabaseConfigError, listItems } from "@/lib/db";
+import {
+  createItem,
+  DatabaseConfigError,
+  listItems,
+  WorkspaceConstraintError,
+} from "@/lib/db";
 import { validateCreateItemPayload } from "@/lib/validation";
 
 export async function GET(request: Request) {
@@ -18,7 +23,7 @@ export async function GET(request: Request) {
       category: url.searchParams.get("category") || undefined,
       status: url.searchParams.get("status") || undefined,
       channelId: url.searchParams.get("channelId") || undefined,
-      ownerUserId: user.role === "ADMIN" ? undefined : user.id,
+      ownerUserId: user.id,
     });
 
     return NextResponse.json({
@@ -59,6 +64,9 @@ export async function POST(request: Request) {
     const created = await createItem(validation.data, user);
     return NextResponse.json({ item: created }, { status: 201 });
   } catch (error) {
+    if (error instanceof WorkspaceConstraintError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     if (error instanceof DatabaseConfigError) {
       return NextResponse.json({ error: error.message }, { status: 503 });
     }

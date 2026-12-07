@@ -65,8 +65,9 @@ export function attachSessionCookie(
   token: string,
   request?: Request,
 ): void {
+  const forwardedProto = request?.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
   const isHttps =
-    request?.headers.get("x-forwarded-proto") === "https" ||
+    forwardedProto === "https" ||
     request?.url.startsWith("https://") ||
     process.env.FORCE_SECURE_COOKIE === "true";
 

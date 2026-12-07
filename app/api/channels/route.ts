@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { authorizeRequest } from "@/lib/auth";
-import { createChannel, DatabaseConfigError, listChannels } from "@/lib/db";
+import {
+  createChannel,
+  DatabaseConfigError,
+  listChannels,
+  WorkspaceConstraintError,
+} from "@/lib/db";
 import { validateCreateChannelPayload } from "@/lib/validation";
 
 export async function GET(request: Request) {
@@ -11,9 +16,7 @@ export async function GET(request: Request) {
 
   const { user } = authResult.auth;
   try {
-    const channels = await listChannels(
-      user.role === "ADMIN" ? undefined : { ownerUserId: user.id },
-    );
+    const channels = await listChannels({ ownerUserId: user.id });
     return NextResponse.json({ channels });
   } catch (error) {
     const status = error instanceof DatabaseConfigError ? 503 : 500;
@@ -44,6 +47,9 @@ export async function POST(request: Request) {
     const created = await createChannel(validation.data, authResult.auth.user);
     return NextResponse.json({ channel: created }, { status: 201 });
   } catch (error) {
+    if (error instanceof WorkspaceConstraintError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     const status = error instanceof DatabaseConfigError ? 503 : 500;
     const detail = error instanceof Error ? error.message : "Database error";
     return NextResponse.json({ error: detail }, { status });
